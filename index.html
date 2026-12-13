@@ -6,6 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Jurnal">
 <title>Jurnal</title>
+<link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAACz0lEQVR42u3d3VHDMBCFUSUNQKXwBjXwSKeUQAGQzCT+0V3t+UrInrElJ1YuLx9vQ/qvq49AcAgOwSE4BIfgEByCQ3AIDgkOwSE4BIfgEByCQ3AIDsEhwSE4BIfgEByCQ3AIDsEhOCQ4BIfgEByCQ3AIDsEhOASH4JDgEByCQ3AIDsEhOASH4BAcEhyCQ3AU7efrGw7dlJHsA47514xYHxf/SJ1zN3n9fHflUI0lCBxZAqJ8wBF3bcjxAUfiXSPEBxyh64kEH3Yr6SvNiVsYV470PcjESwgcBXans3zAUaBZdxY40i8b1hxkxMmAgww4CspICI5QGQnf0MJBBhxkwFG9qN/7wGF7AgcZcJABx2qL0MzgsD2Bgww4yIBjhcJlwGF7AgcZcJABR+1FaKGupmJ7UhVHwgknPWWk40g44aStjGgcf6dS965fUUYujlsOTvbRbXtSAEfI8SbNZSTiCDnehIw4HCHHmzR8pJGOI+R4k87bk1Acz41kdx9kxOHYMpIdfZARh2P7SKKWCMvImI9jr7mGCFtJxnwcO36a0+9Ni8mIuK1M90FG9IJ0og+PNApsZaf4sD2pgeN8H2RUwnGmDzLq4cjZv5AxMr+yP9qH7UlhHIf6IKM8joN8kPFQ6X+pEfgcog+O9FcT0ibRR8Yo8VJTzjxayRhVXodMmEo3GaPQu7JzZ9NQxqj1IvWsCfWUMcq9ZX/+nNrKGBWPYDhzWp1ljKLnczSfGRzzfSBY+GSfQ4dHxqh+7NNBIyRjBRxHDJKMdXDsO04yVsOx11DJWBPH9tGSsTIOA4bjEB9UtcDxxKTJaITjoXmTcaf035Bu7M5PULHojuNfIljAIWsOwSE4BIfgEByCQ3BIcAgOwSE4BIfgEByCQ3AIDsEhwSE4BIfgEByCQ3AIDsEhOCQ4BIfgEByCQ3AIDsEhOASHBIfgEByCQ3AIDsGhmv0CR4QiUkN5sC8AAAAASUVORK5CYII=">
 <style>
 :root{color-scheme:light dark;--bg:#eef2f1;--card:#fff;--ink:#14302b;--sub:#5b716c;--aksen:#0f766e}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1a18;--card:#182623;--ink:#e6f0ee;--sub:#93aaa4;--aksen:#2a9d8f}}
@@ -19,13 +20,31 @@ button:disabled{opacity:.5}
 ul{list-style:none;padding:0;margin:14px 0 0}
 li{background:var(--card);border-radius:12px;padding:12px 14px;margin-bottom:8px;overflow-wrap:anywhere}
 li small{display:block;color:var(--sub)}
+li{display:flex;gap:12px;align-items:flex-start}
+li h2{font-size:15px;margin:0}
+li.grup{background:none;padding:8px 2px 0;margin:0 0 6px}
+.cek{width:44px;min-width:44px;min-height:44px;border-radius:50%;background:none;border:2px solid var(--aksen);color:var(--aksen)}
+input[type=text],input[type=date]{width:100%;min-height:48px;margin-bottom:8px;border:1px solid var(--sub);border-radius:12px;padding:0 12px;background:var(--card);color:var(--ink);font:16px -apple-system,sans-serif;-webkit-appearance:none}
+label{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+label input{width:22px;height:22px}
+nav{display:flex;gap:8px;margin-top:16px}
+nav button{background:var(--card);color:var(--ink)}
+nav button.aktif{background:var(--aksen);color:#fff}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
 <h1>Jurnal</h1>
 <p id="status">Memuat login Google…</p>
 <button id="login" disabled>Login Google</button>
+<div id="app" hidden>
+<input type="text" id="teks" placeholder="Tambah to-do…">
+<input type="date" id="tgl">
+<label><input type="checkbox" id="penting"> Penting ★</label>
+<button id="tambah">Tambah</button>
+<nav><button id="tabHari" class="aktif">Hari ini</button><button id="tabTunggu">Menunggu</button><button id="segar">Muat ulang</button></nav>
 <ul id="list"></ul>
+</div>
 
 <script>
 const CLIENT_ID = '577164605117-ceo6n9fagorccn27mv114atfu6i6kfsa.apps.googleusercontent.com';
@@ -36,6 +55,10 @@ let token = null, tokenClient = null;
 const $ = id => document.getElementById(id);
 const status = t => { $('status').textContent = t; };
 
+const KEG = "'📋 KEGIATAN'", RIW = "'🧾 RIWAYAT'";
+let rows = [], tab = 'hari', sibuk = false;
+const wib = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+
 function siapkan() {
   tokenClient = google.accounts.oauth2.initTokenClient({
     client_id: CLIENT_ID,
@@ -45,49 +68,139 @@ function siapkan() {
       if (!google.accounts.oauth2.hasGrantedAllScopes(r, SCOPE))
         return status('Izin Google Sheets belum dicentang. Tap Login lagi.');
       token = r.access_token;
-      muat();
+      $('login').hidden = true;
+      $('app').hidden = false;
+      jalankan(muat);
     },
     error_callback: e => status('Login belum selesai (' + e.type + '). Tap Login lagi.')
   });
   $('login').disabled = false;
-  status('Tes v0.1: belum login.');
+  status('Belum login.');
 }
 
-async function api(path) {
-  const res = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + SHEET_ID + path,
-    { headers: { Authorization: 'Bearer ' + token } });
+async function api(path, body, method) {
+  const res = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + SHEET_ID + path, {
+    method: method || 'GET',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body)
+  });
   const data = await res.json();
   if (!res.ok) {
-    if (res.status === 401) { token = null; $('login').hidden = false; }
+    if (res.status === 401) {
+      token = null;
+      $('login').hidden = false;
+      throw new Error('Sesi habis. Tap Login Google, lalu ulangi.');
+    }
     throw new Error(res.status + ' ' + (data.error && data.error.message || ''));
   }
   return data;
 }
+const baca = async r => (await api('/values/' + encodeURIComponent(r))).values || [];
+const tulis = (r, v) => api('/values/' + encodeURIComponent(r) + '?valueInputOption=RAW', { values: [v] }, 'PUT');
 
-async function muat() {
-  status('Membaca Sheet…');
-  try {
-    const data = await api('/values/' + encodeURIComponent("'📋 KEGIATAN'!A2:Z"));
-    // B = Kegiatan (1), C = Status (2), T = Dihapus (19)
-    const rows = (data.values || []).filter(r => r[1] && !r[19]);
-    const ul = $('list');
-    ul.textContent = '';
-    for (const r of rows.slice(-5).reverse()) {
-      const li = document.createElement('li');
-      li.textContent = r[1];
-      const info = document.createElement('small');
-      info.textContent = (r[0] || 'tanpa tanggal') + ', ' + (r[2] || 'tanpa status');
-      li.appendChild(info);
-      ul.appendChild(li);
-    }
-    $('login').hidden = true;
-    status('Berhasil. ' + rows.length + ' to-do terbaca, ini 5 terbawah.');
-  } catch (e) {
-    status('Gagal baca Sheet: ' + e.message);
-  }
+async function jalankan(fn) {
+  if (sibuk) return;
+  sibuk = true;
+  status('Sebentar…');
+  try { await fn(); } catch (e) { status('Gagal: ' + e.message); }
+  sibuk = false;
 }
 
+async function muat(pesan) {
+  rows = await baca(KEG + '!A2:Z');
+  gambar();
+  status(typeof pesan === 'string' ? pesan : 'Terbaru jam ' + wib().slice(11));
+}
+
+async function catat(id, kegiatan, perubahan) {
+  try {
+    const judul = (await baca(RIW + '!1:1'))[0];
+    const isi = { Waktu: wib(), ID: id, Kegiatan: kegiatan, Perubahan: perubahan };
+    if (!judul || !Object.keys(isi).every(k => judul.includes(k))) throw new Error('judul kolom beda');
+    const n = (await baca(RIW + '!A:D')).length + 1;
+    await tulis(RIW + '!A' + n + ':D' + n, judul.slice(0, 4).map(k => isi[k]));
+    return '';
+  } catch (e) { return ' (riwayat gagal dicatat: ' + e.message + ')'; }
+}
+
+async function beres(id) {
+  const semua = await baca(KEG + '!A2:Z');
+  const cocok = semua.map((r, i) => [r, i + 2]).filter(x => x[0][16] === id);
+  if (cocok.length !== 1) throw new Error('baris tidak ketemu atau ID dobel. Cek di laptop.');
+  const [r, n] = cocok[0];
+  if (r[19] || r[2] === 'Beres') return muat('Sudah beres atau dihapus dari tempat lain.');
+  const jam = wib();
+  await api('/values:batchUpdate', {
+    valueInputOption: 'RAW',
+    data: [['C', 'Beres'], ['P', jam], ['S', jam]].map(([k, v]) => ({ range: KEG + '!' + k + n, values: [[v]] }))
+  }, 'POST');
+  const galat = await catat(id, r[1], (r[2] || 'Rencana') + ' → Beres');
+  await muat('Beres: ' + r[1] + galat);
+}
+
+async function tambah() {
+  const teks = $('teks').value.replace(/^[+=\s]+/, '').trim();
+  if (!teks) return status('Isi dulu kegiatannya.');
+  const semua = await baca(KEG + '!A:Z');
+  if (!semua.length) throw new Error('Sheet kebaca kosong, batal nulis.');
+  const n = semua.length + 1, jam = wib(), tgl = $('tgl').value || jam.slice(0, 10);
+  let id;
+  do { id = 'k' + Math.random().toString(36).slice(2, 11).padEnd(9, '0'); } while (semua.some(r => r[16] === id));
+  const urut = semua.slice(1).reduce((m, r) => Math.max(m, Number(r[23]) || 0), 0) + 1000;
+  const baris = Array(26).fill('');
+  Object.entries({ 0: tgl, 1: teks, 2: 'Rencana', 8: $('penting').checked ? '✓' : '', 16: id, 17: jam, 18: jam, 22: 'Qadri', 23: urut })
+    .forEach(([i, v]) => baris[i] = v);
+  await tulis(KEG + '!A' + n + ':Z' + n, baris);
+  $('teks').value = '';
+  $('penting').checked = false;
+  const galat = await catat(id, teks, 'Dibuat dari HP');
+  await muat('Tersimpan untuk ' + tgl + galat);
+}
+
+function el(tag, teks, kelas) {
+  const e = document.createElement(tag);
+  if (teks) e.textContent = teks;
+  if (kelas) e.className = kelas;
+  return e;
+}
+
+function gambar() {
+  const hari = wib().slice(0, 10), ul = $('list');
+  const aktif = rows.filter(r => r[1] && !r[19] && r[2] !== 'Beres');
+  const pilih = tab === 'hari'
+    ? aktif.filter(r => (r[0] && r[0] <= hari) || r[8]).sort((a, b) => (b[8] ? 1 : 0) - (a[8] ? 1 : 0) || (a[0] || '').localeCompare(b[0] || ''))
+    : aktif.filter(r => r[5]).sort((a, b) => a[5].localeCompare(b[5]));
+  ul.textContent = '';
+  let orang = null;
+  for (const r of pilih) {
+    if (tab === 'tunggu' && r[5] !== orang) {
+      orang = r[5];
+      const g = el('li', '', 'grup');
+      g.appendChild(el('h2', orang));
+      ul.appendChild(g);
+    }
+    const li = el('li'), isi = el('div', (r[8] ? '★ ' : '') + r[1]);
+    isi.appendChild(el('small', [r[0] || 'tanpa tanggal', r[3], r[13] ? 'berulang: centang di laptop' : ''].filter(Boolean).join(', ')));
+    if (r[16] && !r[13]) {
+      const b = el('button', '✓', 'cek');
+      b.setAttribute('aria-label', 'Tandai beres');
+      b.onclick = () => jalankan(() => beres(r[16]));
+      li.appendChild(b);
+    }
+    li.appendChild(isi);
+    ul.appendChild(li);
+  }
+  if (!pilih.length) ul.appendChild(el('li', tab === 'hari' ? 'Nggak ada to-do buat hari ini.' : 'Nggak ada yang ditunggu.'));
+  $('tabHari').className = tab === 'hari' ? 'aktif' : '';
+  $('tabTunggu').className = tab === 'tunggu' ? 'aktif' : '';
+}
+
+$('tgl').value = wib().slice(0, 10);
 $('login').onclick = () => tokenClient.requestAccessToken();
+$('tambah').onclick = () => jalankan(tambah);
+$('segar').onclick = () => jalankan(muat);
+$('tabHari').onclick = () => { tab = 'hari'; gambar(); };
+$('tabTunggu').onclick = () => { tab = 'tunggu'; gambar(); };
 </script>
 <script src="https://accounts.google.com/gsi/client" async onload="siapkan()"
   onerror="status('Skrip login Google gagal dimuat. Cek internet lalu refresh.')"></script>
