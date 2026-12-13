@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Jurnal">
+<title>Jurnal</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef2f1;--card:#fff;--ink:#14302b;--sub:#5b716c;--aksen:#0f766e}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1a18;--card:#182623;--ink:#e6f0ee;--sub:#93aaa4;--aksen:#2a9d8f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,sans-serif;
+  padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom))}
+h1{font-size:28px;margin:0 0 2px}
+#status{color:var(--sub);margin:0 0 14px;overflow-wrap:anywhere}
+button{width:100%;min-height:48px;border:0;border-radius:12px;background:var(--aksen);color:#fff;font:600 17px -apple-system,sans-serif}
+button:disabled{opacity:.5}
+ul{list-style:none;padding:0;margin:14px 0 0}
+li{background:var(--card);border-radius:12px;padding:12px 14px;margin-bottom:8px;overflow-wrap:anywhere}
+li small{display:block;color:var(--sub)}
+</style>
+</head>
+<body>
+<h1>Jurnal</h1>
+<p id="status">Memuat login Google…</p>
+<button id="login" disabled>Login Google</button>
+<ul id="list"></ul>
+
+<script>
+const CLIENT_ID = '577164605117-ceo6n9fagorccn27mv114atfu6i6kfsa.apps.googleusercontent.com';
+const SHEET_ID = '1qiesu7rUJRiB-CSU2-MckFqngOZG6745oqZ8yRaCVmI';
+const SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
+let token = null, tokenClient = null;
+
+const $ = id => document.getElementById(id);
+const status = t => { $('status').textContent = t; };
+
+function siapkan() {
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: CLIENT_ID,
+    scope: SCOPE,
+    callback: r => {
+      if (r.error) return status('Login gagal: ' + r.error);
+      if (!google.accounts.oauth2.hasGrantedAllScopes(r, SCOPE))
+        return status('Izin Google Sheets belum dicentang. Tap Login lagi.');
+      token = r.access_token;
+      muat();
+    },
+    error_callback: e => status('Login belum selesai (' + e.type + '). Tap Login lagi.')
+  });
+  $('login').disabled = false;
+  status('Tes v0.1: belum login.');
+}
+
+async function api(path) {
+  const res = await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + SHEET_ID + path,
+    { headers: { Authorization: 'Bearer ' + token } });
+  const data = await res.json();
+  if (!res.ok) {
+    if (res.status === 401) { token = null; $('login').hidden = false; }
+    throw new Error(res.status + ' ' + (data.error && data.error.message || ''));
+  }
+  return data;
+}
+
+async function muat() {
+  status('Membaca Sheet…');
+  try {
+    const data = await api('/values/' + encodeURIComponent("'📋 KEGIATAN'!A2:Z"));
+    // B = Kegiatan (1), C = Status (2), T = Dihapus (19)
+    const rows = (data.values || []).filter(r => r[1] && !r[19]);
+    const ul = $('list');
+    ul.textContent = '';
+    for (const r of rows.slice(-5).reverse()) {
+      const li = document.createElement('li');
+      li.textContent = r[1];
+      const info = document.createElement('small');
+      info.textContent = (r[0] || 'tanpa tanggal') + ', ' + (r[2] || 'tanpa status');
+      li.appendChild(info);
+      ul.appendChild(li);
+    }
+    $('login').hidden = true;
+    status('Berhasil. ' + rows.length + ' to-do terbaca, ini 5 terbawah.');
+  } catch (e) {
+    status('Gagal baca Sheet: ' + e.message);
+  }
+}
+
+$('login').onclick = () => tokenClient.requestAccessToken();
+</script>
+<script src="https://accounts.google.com/gsi/client" async onload="siapkan()"
+  onerror="status('Skrip login Google gagal dimuat. Cek internet lalu refresh.')"></script>
+</body>
+</html>
