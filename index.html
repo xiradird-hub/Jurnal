@@ -89,6 +89,7 @@ button{cursor:pointer}
     <button class="mi" data-go="panduan"><i class="ti ti-help-circle"></i>Panduan</button>
     <button class="mi" data-act="remSetup"><i class="ti ti-alarm"></i>Pengingat</button>
     <button class="mi" data-act="palette"><i class="ti ti-command"></i>Perintah cepat<kbd>Ctrl K</kbd></button>
+    <button class="mi" data-jk="pin"><i class="ti ti-lock"></i>PIN</button>
     <button class="mi" data-jk="keluar"><i class="ti ti-logout"></i>Keluar &amp; hapus data di HP ini</button>
     <a class="mi sep" id="sheetLink" href="#" target="_blank" rel="noopener"><i class="ti ti-table"></i>Buka Google Sheet</a>
   </div>
@@ -2210,6 +2211,14 @@ if(window.claude&&window.claude.use){
 <style>
 #jkGate{position:fixed;inset:0;z-index:100;background:var(--bg);color:var(--ink);display:flex;align-items:center;justify-content:center;padding:20px;overflow-y:auto}
 #jkGate[hidden]{display:none}
+#jkPin{position:fixed;inset:0;z-index:110;background:var(--bg);color:var(--ink);display:flex;align-items:center;justify-content:center;padding:20px}
+#jkPin[hidden],#jkPin [hidden]{display:none}
+#jkPin .box{width:100%;max-width:320px;display:flex;flex-direction:column;gap:12px;text-align:center}
+#jkPin h1{margin:0;font:700 24px "Inter Tight",Inter,sans-serif}
+#jkPin input{min-height:56px;border:1px solid var(--line2);border-radius:10px;background:var(--bg);color:var(--ink);text-align:center;font-size:28px;letter-spacing:12px}
+#jkPin .btn{min-height:48px}
+#jkSkrip summary{cursor:pointer;color:var(--mut);padding:8px 0}
+#jkSkrip input{width:100%;margin-bottom:8px}#jkSkrip .btn{width:100%}
 #jkGate .box{width:100%;max-width:380px;display:flex;flex-direction:column;gap:12px}
 #jkGate h1{margin:0;font:700 26px "Inter Tight",Inter,sans-serif}
 #jkGate input{min-height:48px;border:1px solid var(--line2);border-radius:10px;background:var(--bg);padding:0 12px;font-size:16px}
@@ -2220,18 +2229,42 @@ if(window.claude&&window.claude.use){
   <p id="jkMsg" style="margin:0;color:var(--mut)">Memuat login Google…</p>
   <input id="jkSheet" placeholder="Tempel link Google Sheet" autocomplete="off" hidden>
   <button class="btn pri" id="jkLogin" disabled>Login Google</button>
+  <details id="jkSkrip"><summary>Masuk tanpa login Google (pakai skrip)</summary>
+    <input id="jkUrl" placeholder="Tempel link skrip (…/exec)" autocomplete="off" autocapitalize="off">
+    <input id="jkKunci" type="password" placeholder="Tempel kunci" autocomplete="off">
+    <button class="btn pri" id="jkPakai">Sambungkan</button>
+  </details>
 </div></div>
+<div id="jkPin" hidden><form class="box" id="jkPinForm">
+  <h1 id="jkPinJudul">Masukkan PIN</h1>
+  <p id="jkPinMsg" role="status" style="margin:0;color:var(--mut)"></p>
+  <input id="jkPinIn" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" aria-label="PIN 4 angka">
+  <button class="btn pri" type="submit" id="jkPinOk">Buka</button>
+  <button class="btn" type="button" id="jkPinBatal" hidden>Batal</button>
+  <button class="btn" type="button" id="jkPinMati" hidden>Matikan PIN</button>
+  <button class="btn" type="button" id="jkPinLupa" data-jk="keluar">Lupa PIN? Keluar &amp; hapus data</button>
+</form></div>
 <script>
 /* Sambungan langsung ke Google Sheets, pengganti konektor. Tidak ada data pribadi di file ini. */
 (()=>{
 const CLIENT_ID='577164605117-ceo6n9fagorccn27mv114atfu6i6kfsa.apps.googleusercontent.com',SCOPE='https://www.googleapis.com/auth/spreadsheets';
 const $=id=>document.getElementById(id),store=localStorage;
 let token='',exp=0,tokenClient=null,started=false;
+const URL_OK=/^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/;
+let skrip=null;try{const x=JSON.parse(store.getItem('jk_script')||'null');if(x&&URL_OK.test(x.url)&&x.key)skrip=x}catch(e){}
+async function lewatSkrip(cfg,q){
+  const res=await fetch(cfg.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({k:cfg.key},q))});
+  const d=await res.json().catch(()=>null);
+  if(!res.ok||!d)throw fail(res.status===429||res.status>=500?'sibuk':'tool_error','skrip tidak menjawab ('+res.status+')');
+  if(d.err==='kunci')throw fail('needs_reauth');
+  if(d.err)throw fail(/quota|too many|simultaneous/i.test(d.err)?'sibuk':'tool_error',d.err);
+  return d.data;
+}
 try{const t=JSON.parse(store.getItem('jk_token')||'null');if(t&&t.exp>Date.now()){token=t.token;exp=t.exp}}catch(e){}
 const sheetId=v=>{const m=String(v||'').trim().match(/(?:\/d\/|^)([\w-]{30,})/);return m?m[1]:''};
 window.JK={sheetId:store.getItem('jk_sheet')||''};
 const msg=t=>{$('jkMsg').textContent=t};
-function gate(t){$('jkGate').hidden=false;$('jkSheet').hidden=!!window.JK.sheetId;if(t)msg(t)}
+function gate(t){$('jkGate').hidden=false;$('jkSheet').hidden=!!window.JK.sheetId;if(skrip)$('jkSkrip').open=true;if(t)msg(t)}
 const fail=(code,message)=>({code,message});
 async function api(path,method,body){
   if(!navigator.onLine)throw fail('offline');
@@ -2244,6 +2277,12 @@ async function api(path,method,body){
 }
 const mcp={
   async callTool(server,tool,i){
+    if(skrip){
+      if(!navigator.onLine)throw fail('offline');
+      const op={get_values:'get',update_values:'update',append_values:'append'}[tool];if(!op)throw fail('tool_error','perintah tidak dikenal');
+      try{return{payload:await lewatSkrip(skrip,{op,range:i.range,values:i.values})}}
+      catch(e){if(e&&e.code==='needs_reauth')gate('Kunci ditolak. Sambungkan lagi dengan kunci yang baru.');throw e}
+    }
     const base=encodeURIComponent(i.spreadsheetId)+'/values/'+encodeURIComponent(i.range);
     if(tool==='get_values')return{payload:await api(base)};
     if(tool==='update_values')return{payload:await api(base+'?valueInputOption=RAW','PUT',{values:i.values})};
@@ -2270,19 +2309,76 @@ window.jkSiap=()=>{
     },
     error_callback:e=>msg('Login belum selesai ('+e.type+'). Tap Login lagi.')});
   $('jkLogin').disabled=false;
-  if(!$('jkGate').hidden&&!started)msg(window.JK.sheetId?'Belum login.':'Tempel link Google Sheet jurnal kamu (sekali saja), lalu login.');
+  if(!skrip&&!$('jkGate').hidden&&!started)msg(window.JK.sheetId?'Belum login.':'Tempel link Google Sheet jurnal kamu (sekali saja), lalu login.');
+};
+const pakaiSheet=()=>{if(!window.JK.sheetId){const id=sheetId($('jkSheet').value);if(!id){msg('Link Sheet belum benar.');return false}window.JK.sheetId=id;store.setItem('jk_sheet',id)}return true};
+$('jkPakai').onclick=async()=>{
+  const cfg={url:$('jkUrl').value.trim(),key:$('jkKunci').value.trim().replace(/^KUNCI:\s*/i,'')};
+  if(!pakaiSheet())return;
+  if(!URL_OK.test(cfg.url))return msg('Link skrip belum benar. Harus diakhiri /exec.');
+  if(!cfg.key)return msg('Kuncinya belum diisi.');
+  msg('Menyambungkan…');$('jkPakai').disabled=true;
+  try{
+    await lewatSkrip(cfg,{op:'cek'});
+    skrip=cfg;store.setItem('jk_script',JSON.stringify(cfg));store.removeItem('jk_token');token='';$('jkKunci').value='';
+    mulai();if(!store.getItem('jk_pin'))aturPin();
+  }catch(e){msg(e&&e.code==='needs_reauth'?'Kunci salah.':'Belum tersambung. Cek link skrip dan setelan Deploy (akses: Anyone).')}
+  $('jkPakai').disabled=false;
 };
 $('jkLogin').onclick=()=>{
-  if(!window.JK.sheetId){const id=sheetId($('jkSheet').value);if(!id)return msg('Link Sheet belum benar.');window.JK.sheetId=id;store.setItem('jk_sheet',id)}
+  skrip=null;store.removeItem('jk_script');
+  if(!pakaiSheet())return;
   tokenClient.requestAccessToken(store.getItem('jk_pernah')?{prompt:''}:{});
 };
+/* ---------- PIN 4 angka (kunci layar di perangkat ini) ---------- */
+let pinMode='',pinBaru='',pinSesudah=null;
+const acak=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+const hash=async t=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t))),x=>x.toString(16).padStart(2,'0')).join('');
+const pinData=()=>{try{return JSON.parse(store.getItem('jk_pin')||'null')}catch(e){return null}};
+function layarPin(mode,judul,pesan){
+  pinMode=mode;$('jkPin').hidden=false;$('jkPinJudul').textContent=judul;$('jkPinMsg').textContent=pesan||'';$('jkPinIn').value='';
+  $('jkPinOk').textContent=mode==='buka'?'Buka':'Lanjut';$('jkPinBatal').hidden=mode==='buka';$('jkPinMati').hidden=true;$('jkPinLupa').hidden=mode!=='buka';
+  setTimeout(()=>$('jkPinIn').focus(),50);
+}
+const tutupPin=()=>{$('jkPin').hidden=true;pinMode=''};
+function aturPin(){if(pinData())layarPin('lama','Ganti PIN','Masukkan PIN lama dulu.');else layarPin('baru','Bikin PIN','4 angka. Boleh dilewati dengan Batal.')}
+async function prosesPin(){
+  const v=$('jkPinIn').value,p=pinData();
+  if(!/^\d{4}$/.test(v))return void($('jkPinMsg').textContent='Harus 4 angka.');
+  if(pinMode==='buka'||pinMode==='lama'){
+    const tunggu=+store.getItem('jk_pin_tunggu')||0;
+    if(Date.now()<tunggu)return void($('jkPinMsg').textContent='Tunggu '+Math.ceil((tunggu-Date.now())/1000)+' detik lagi.');
+    if(p&&await hash(p.salt+v)!==p.hash){
+      const n=(+store.getItem('jk_pin_salah')||0)+1;store.setItem('jk_pin_salah',n);$('jkPinIn').value='';
+      if(n>=5)store.setItem('jk_pin_tunggu',Date.now()+30000);
+      return void($('jkPinMsg').textContent=n>=5?'Salah '+n+' kali. Tunggu 30 detik.':'PIN salah.');
+    }
+    store.removeItem('jk_pin_salah');store.removeItem('jk_pin_tunggu');
+    if(pinMode==='lama'){layarPin('baru','PIN baru','Ketik 4 angka baru.');$('jkPinMati').hidden=false;return}
+    tutupPin();const f=pinSesudah;pinSesudah=null;if(f)f();return;
+  }
+  if(pinMode==='baru'){pinBaru=v;return layarPin('ulang','Ulangi PIN','Ketik sekali lagi.')}
+  if(pinMode==='ulang'){
+    if(v!==pinBaru)return layarPin('baru','Bikin PIN','Tidak sama. Coba lagi.');
+    const salt=acak();store.setItem('jk_pin',JSON.stringify({salt,hash:await hash(salt+v)}));pinBaru='';tutupPin();
+  }
+}
+$('jkPinForm').onsubmit=e=>{e.preventDefault();prosesPin()};
+$('jkPinIn').oninput=()=>{const t=$('jkPinIn');t.value=t.value.replace(/\D/g,'').slice(0,4);if(t.value.length===4)prosesPin()};
+$('jkPinBatal').onclick=tutupPin;
+$('jkPinMati').onclick=()=>{store.removeItem('jk_pin');tutupPin()};
+function kunciLayar(f){if(!pinData())return f&&f();pinSesudah=f||null;layarPin('buka','Masukkan PIN')}
+let pergi=0;
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pergi=Date.now();else if(pergi&&Date.now()-pergi>60000&&pinData()&&started&&pinMode!=='buka'){document.activeElement&&document.activeElement.blur();pinSesudah=null;layarPin('buka','Masukkan PIN')}});
+document.addEventListener('keydown',e=>{if(!$('jkPin').hidden)e.stopPropagation()},true);
+document.addEventListener('click',e=>{if(e.target.closest('[data-jk=pin]'))aturPin()});
 document.addEventListener('click',e=>{if(!e.target.closest('[data-jk=keluar]'))return;
   const n=Object.keys(store).filter(k=>k.startsWith('jk3_')&&k.endsWith('_queue')).some(k=>(store.getItem(k)||'[]')!=='[]');
   if(!confirm(n?'Ada perubahan yang BELUM tersimpan ke Sheet. Tetap keluar dan hapus?':'Keluar dan hapus data jurnal di HP ini?'))return;
-  Object.keys(store).filter(k=>k==='jk_sheet'||k==='jk_token'||k.startsWith('jk3_')).forEach(k=>store.removeItem(k));sessionStorage.clear();location.reload()});
+  Object.keys(store).filter(k=>k.startsWith('jk_')||k.startsWith('jk3_')).forEach(k=>store.removeItem(k));sessionStorage.clear();location.reload()});
 const adaData=()=>Object.keys(store).some(k=>k.startsWith('jk3_')&&k.endsWith('_cache'));
-window.addEventListener('online',()=>{if(!started)return;if(!tokenClient)location.reload();else if(token&&Date.now()<exp)window.jkRetry();else gate('Udah online. Tap Login Google buat kirim perubahan.')});
-if(window.JK.sheetId&&(token||(!navigator.onLine&&adaData())))mulai();else gate();
+window.addEventListener('online',()=>{if(!started)return;if(!tokenClient&&!skrip)location.reload();else if(skrip||(token&&Date.now()<exp))window.jkRetry();else gate('Udah online. Tap Login Google buat kirim perubahan.')});
+if(window.JK.sheetId&&(skrip||token||(!navigator.onLine&&adaData())))kunciLayar(mulai);else gate();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
 </script>
