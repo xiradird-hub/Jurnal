@@ -598,6 +598,9 @@ body{background:var(--page)}
 @media(min-width:821px){.cards{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}}
 @media(min-width:821px) and (hover:hover){.jsheet .row{position:relative}.jsheet .row .rq{position:absolute;right:6px;top:6px;background:var(--bg2);border-radius:8px;pointer-events:none}.jsheet .row:hover .rq,.jsheet .row:focus-within .rq,.jsheet .row.sel .rq{pointer-events:auto}}
 .remrow{align-items:center;padding:6px 8px;margin-top:10px}.remrow .meta{display:none}
+.f .tg{min-width:0}.f .tg label{white-space:normal}.f .tg input[type=radio]{width:auto;min-width:0;min-height:0;flex:none;margin:0;padding:0}
+.fzbtn{display:none}
+@media(max-width:820px){.fzbtn{display:inline-flex;margin:8px 0}.fzbox{display:none}.fzbox.open{display:block}.mi kbd{display:none}}
 .duo .row{flex-wrap:wrap}.duo .row .rt{flex:1 1 180px}
 @media(min-width:821px){.duo .row{position:relative}.duo .row .rq{position:absolute;right:6px;top:6px;background:var(--bg2);border-radius:8px;pointer-events:none}.duo .row:hover .rq,.duo .row:focus-within .rq,.duo .row.sel .rq{pointer-events:auto}}
 @media(max-width:820px){
@@ -874,9 +877,21 @@ function addFromBox(){
   const o=create(boxItem(v));qa.value='';QS.pic='';QS.jenis='';QS.penting=false;QS.pribadi=false;QS.siapa='';if(S.view!=='tunggu')QS.nunggu=false;
   render();if(matchMedia('(max-width:820px)').matches){qa.blur();closeAdd()}else qa.focus();toast('Ditambah: '+o.kegiatan.slice(0,40)+(o.tanggal?' · '+nice(o.tanggal):''),true);
 }
+/* tanggal dari tulisan, hanya kalau ada di akhir: "telpon vendor besok" */
+function ambilTgl(v){
+  const m=v.match(/^(.*\S)\s+(hari ini|besok|lusa|minggu depan|(?:hari )?(?:senin|selasa|rabu|kamis|jumat|jum'at|sabtu)(?: depan)?|hari minggu|ahad|(?:tgl|tanggal) (\d{1,2}))[.!]?$/i);
+  if(!m)return null;
+  const t=today(),k=m[2].toLowerCase();let d='';
+  if(m[3]){const n=+m[3];let y=+t.slice(0,4),b=+t.slice(5,7)-1;if(n<+t.slice(8,10))b++;const x=new Date(y,b,n);if(!n||x.getDate()!==n)return null;d=x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(n).padStart(2,'0')}
+  else if(k==='hari ini')d=t;else if(k==='besok')d=addD(t,1);else if(k==='lusa')d=addD(t,2);else if(k==='minggu depan')d=addD(t,7);
+  else{const nm=k.replace(/^hari /,'').replace(/ depan$/,'').replace("'",''),w={minggu:0,ahad:0,senin:1,selasa:2,rabu:3,kamis:4,jumat:5,sabtu:6}[nm];d=addD(t,((w-pd(t).getDay()+6)%7)+1)}
+  return {teks:m[1],tanggal:d};
+}
 function boxItem(v){
+  const at=ambilTgl(String(v||'').trim());if(at)v=at.teks;
   v=cap(v);
   const p={kegiatan:v,tanggal:QS.tgl==='hari'?today():QS.tgl==='besok'?addD(today(),1):QS.tgl==='pilih'?(QS.date||today()):''};
+  if(at)p.tanggal=at.tanggal;
   if(QS.proyek&&projOf(QS.proyek)){p.proyek=QS.proyek;const k=defaultKol(QS.proyek);if(k){p.kolom=k.id;p.urutan=nextUrut(k.id,QS.proyek);if(k.mulai&&p.tanggal)p.tanggal=dateFor(p,null,k)}else p.urutan=nextUrut('',QS.proyek)}
   if(QS.pic.trim())p.pic=QS.pic.trim();
   if(QS.nunggu){p.status='Proses';p.keterangan='Menunggu';p.nunggu=QS.siapa.trim()}
@@ -1067,7 +1082,7 @@ function render(){
     a.sort((x,y)=>(y.tanggal||'').localeCompare(x.tanggal||''));
     const fon=Object.values(F).some(Boolean);
     $('#vSub').textContent=a.length+' to-do'+(fon?' · disaring':'');
-    h+='<div class="search"><input id="sq" placeholder="Cari to-do, catatan, orang, proyek…" value="'+esc(S.q)+'" aria-label="Cari"></div>'+fzHtml(L,F,fon);
+    h+='<div class="search"><input id="sq" placeholder="Cari to-do, catatan, orang, proyek…" value="'+esc(S.q)+'" aria-label="Cari"></div>'+'<button type="button" class="qb fzbtn'+(fon?' on':'')+'" data-act="fzToggle" aria-expanded="'+!!S.fzOpen+'"><i class="ti ti-filter"></i> Filter'+(fon?' ('+Object.values(F).filter(Boolean).length+')':'')+' <i class="ti ti-chevron-'+(S.fzOpen?'up':'down')+'"></i></button>'+'<div class="fzbox'+(S.fzOpen?' open':'')+'">'+fzHtml(L,F,fon)+'</div>';
     const g=new Map();a.slice(0,400).forEach(o=>{const k=(o.tanggal||'').slice(0,7)||'tanpa';if(!g.has(k))g.set(k,[]);g.get(k).push(o)});
     for(const [k,arr] of g){const dd=pd(k+'-01');h+=group(dd?BL[dd.getMonth()]+' '+dd.getFullYear():'Tanpa tanggal',arr)}
     if(!a.length)h+='<div class="empty"><b>Tidak ketemu</b>Coba kata lain.</div>';
@@ -2126,6 +2141,7 @@ document.addEventListener('click',e=>{
     if(a==='dashAi')makeDashAi();if(a==='ask')ask(($('#askTx')||{}).value);if(a==='chatClear'){chat=[];render()}
     if(a==='askAll'){const m=chat[chat.length-1];if(m&&m.meta&&!chatBusy){const q=m.meta.q;chat.splice(-2,2);ask(q,true)}}
     if(a==='fzClear'){S.fz={};render()}
+    if(a==='fzToggle'){S.fzOpen=!S.fzOpen;render()}
     if(a==='tagGo')tagGo();if(a==='tagCopy'){const tx=$('#tgTx');try{navigator.clipboard.writeText(tx.value).then(()=>toast('Disalin'),()=>{tx.select();document.execCommand('copy');toast('Disalin')})}catch(x){}}
     if(a==='polish')polishReport();if(a==='polishUndo'){$('#repTx').value=repOrig;$('#repTx').dispatchEvent(new Event('input'));act.hidden=true}
     if(a==='focusDone')endFocus(true);if(a==='focusStop')endFocus(false);
