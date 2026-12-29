@@ -487,15 +487,17 @@ select.stb{margin-left:auto;padding-right:8px}
 .jsub{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;font-weight:600;padding:8px 0;border-top:1px solid var(--line)}
 .jacts{display:flex;gap:8px;flex-wrap:wrap;padding:8px 0 10px}
 .jck{display:flex;gap:8px;align-items:center;min-height:36px}
-#fab,#sheetDim{display:none}
+#fab,#fabCari,#sheetDim{display:none}
 @media(max-width:820px){
 #addBox{display:none;position:fixed;left:0;right:0;bottom:0;z-index:28;margin:0;border-radius:18px 18px 0 0;max-height:85vh;max-height:85dvh;overflow-y:auto;background:var(--bg);padding:12px 12px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgb(0 0 0/.25)}
 #addBox.open{display:flex}
 #addBox>*{flex:none}
 #sheetDim.open{display:block;position:fixed;inset:0;z-index:27;background:rgb(0 0 0/.4)}
 #fab:not([hidden]){display:block;position:fixed;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:22;width:56px;height:56px;border-radius:50%;border:0;background:var(--rail);color:#fff;font-size:32px;line-height:1;box-shadow:0 6px 16px rgb(0 0 0/.3)}
-.toast{bottom:142px;width:max-content;max-width:92vw}
-.remf{bottom:142px!important}
+#fabCari:not([hidden]){display:flex;align-items:center;justify-content:center;position:fixed;right:20px;bottom:calc(144px + env(safe-area-inset-bottom));z-index:22;width:48px;height:48px;border-radius:50%;border:1px solid var(--line2);background:var(--bg);color:var(--ink);font-size:21px;box-shadow:0 4px 12px rgb(0 0 0/.18)}
+#fab[hidden]~#fabCari{bottom:calc(76px + env(safe-area-inset-bottom))}
+.toast{bottom:204px;width:max-content;max-width:92vw}
+.remf{bottom:204px!important}
 }
 /* gaya Alir: hapus blok style ini untuk kembali ke warna dan bentuk lama */
 :root{
@@ -616,7 +618,7 @@ body{background:var(--page)}
 .stb{flex:none;padding:4px 10px;font-size:13px}select.stb{max-width:130px}
 }
 </style>
-<button id="fab" aria-label="Tambah to-do">+</button><div id="sheetDim"></div>
+<button id="fab" aria-label="Tambah to-do">+</button><button id="fabCari" data-go="semua" aria-label="Cari"><i class="ti ti-search"></i></button><div id="sheetDim"></div>
 <div id="toastBox"></div>
 <div class="remf" id="remFloat" hidden role="alert"><i class="ti ti-alarm" style="font-size:24px;color:var(--wait)"></i><div style="flex:1 1 150px"><b id="remTx">Buka approval ERP</b><small>pengingat · tidak masuk laporan</small></div><button class="btn pri" data-act="remOk">Sudah</button><button class="btn" data-act="remSnooze">Tunda 15 mnt</button></div>
 <div class="ov" id="ov" hidden><div class="ovb" id="ovb" role="dialog" aria-modal="true"></div></div>
@@ -1030,7 +1032,7 @@ function render(){
   $('#heroX').innerHTML='';
   $('#subtabs').innerHTML=inProj?'':subtabsHtml(v);
   const showAdd=!NOADD.includes(v)&&(v!=='proyek'||(inProj&&!kolsOf(inProj.id).length));
-  $('#addBox').style.display=showAdd?'':'none';if(showAdd)renderQbar();$('#fab').hidden=!showAdd;if(!showAdd)closeAdd();
+  $('#addBox').style.display=showAdd?'':'none';if(showAdd)renderQbar();$('#fab').hidden=!showAdd;if(!showAdd)closeAdd();$('#fabCari').hidden=v==='semua';
   qa.placeholder=inProj?'Tambah kartu ke proyek ini, lalu Enter':v==='tunggu'?'Tambah yang ditunggu dari orang lain, lalu Enter':'Tambah to-do, lalu Enter';
   $('#barWrap').style.display='none';
   try{localStorage.setItem(KP+'view',v);localStorage.setItem(KP+'pid',S.pid||'');localStorage.setItem(KP+'pv',S.pv)}catch(e){}
