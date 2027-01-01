@@ -1213,6 +1213,7 @@ function monthHtml(){
 
 /* ---------- laporan ---------- */
 let repKind='hari';
+const lapRingkas=()=>localStorage.getItem('jk_lap')!=='lengkap';
 function reportText(kind){
   const t=today(),L=live().filter(o=>!o.pribadi),nm=S.cfg.nama||'',jb=S.cfg.jabatan||'';
   const line=o=>'- '+o.kegiatan+(o.terkait?' ['+o.terkait+']':'')+(o.tenggat&&o.status!=='Beres'?' · tenggat '+nice(o.tenggat):'');
@@ -1226,10 +1227,9 @@ function reportText(kind){
   let s='*'+title+'*\n'+nm+(jb?' · '+jb:'')+'\n'+(a===b?HR[pd(a).getDay()]+', '+pd(a).getDate()+' '+BL[pd(a).getMonth()]+' '+pd(a).getFullYear():fmtR(a,b))+'\n\n';
   if(kind==='hari'){
     s+='✅ *Selesai ('+done.length+')*\n'+(done.length?done.map(line).join('\n'):'- (belum ada)')+'\n\n';
+    if(lapRingkas())return s.trim();
     if(prog.length)s+='🔄 *Masih proses ('+prog.length+')*\n'+prog.map(o=>line(o)+(o.keterangan?' ('+o.keterangan.toLowerCase()+')':'')+(o.catatan?' — '+o.catatan:'')).join('\n')+'\n\n';
     if(wait.length)s+='⏳ *Menunggu ('+wait.length+')*\n'+wait.map(o=>line(o)+(o.nunggu?' — nunggu '+o.nunggu:'')+' ('+waitAge(o)+' hari)').join('\n')+'\n\n';
-    const nx=L.filter(o=>o.status!=='Beres'&&(o.tanggal===addD(t,1)||(o.status==='Rencana'&&o.tanggal<=t)));
-    if(nx.length)s+='📅 *Rencana berikutnya*\n'+nx.slice(0,12).map(line).join('\n')+'\n\n';
     const dr=dayRow(t);if(dr&&dr.catatan)s+='📝 Catatan: '+dr.catatan+'\n';if(dr&&dr.evaluasi)s+='💡 Evaluasi: '+dr.evaluasi+'\n';
   }else{
     const sched=L.filter(o=>inR(o.tanggal,a,b));
@@ -1245,6 +1245,7 @@ function reportText(kind){
 function repBody(inline){
   const txt=reportText(repKind),np=live().filter(o=>o.pribadi).length,att=inline?'data-lk':'data-rk';
   return '<div class="seg" style="max-width:440px">'+[['hari','Harian'],['minggu','Mingguan'],['bulan','Bulanan']].map(([k,l])=>'<button '+att+'="'+k+'" class="'+(repKind===k?'on':'')+'">'+l+'</button>').join('')+'</div>'+
+   (repKind==='hari'?'<div class="seg" style="max-width:300px;margin-top:8px">'+[['ringkas','Selesai aja'],['lengkap','Lengkap']].map(([k,l])=>'<button data-lapm="'+k+'" data-inl="'+(inline?1:'')+'" class="'+(lapRingkas()===(k==='ringkas')?'on':'')+'">'+l+'</button>').join('')+'</div>':'')+
    '<textarea class="rep" id="repTx" aria-label="Isi laporan">'+esc(txt)+'</textarea>'+
    '<div class="small" style="margin:6px 0 0">Boleh diedit dulu sebelum disalin.'+(repKind!=='hari'?' Periode ikut minggu/bulan yang dibuka di Mingguan/Bulanan.':'')+(np?' '+np+' to-do 🔒 pribadi tidak ikut.':'')+'</div>'+
    '<div class="acts"><button class="btn pri" data-act="copyRep"><i class="ti ti-copy"></i> Salin</button>'+(SAMPLE?'<button class="btn" data-act="polish"><i class="ti ti-sparkles"></i> Rapihin pakai Claude</button><button class="btn" data-act="polishUndo" hidden>Kembalikan</button>':'')+'<a class="btn" id="waLink" target="_blank" rel="noopener" href="#"><i class="ti ti-brand-whatsapp"></i> Kirim ke WA</a></div>';
@@ -2117,6 +2118,7 @@ document.addEventListener('click',e=>{
   const wkb=e.target.closest('[data-wk]');if(wkb){const n=+wkb.dataset.wk;S.wk=n?addD(S.wk||monday(today()),n):monday(today());S.pick='';render();return}
   const mob=e.target.closest('[data-mo]');if(mob){const n=+mob.dataset.mo;if(!n)S.mo=today().slice(0,7);else{const [y,m]=(S.mo||today().slice(0,7)).split('-').map(Number);const d=new Date(y,m-1+n,1);S.mo=d.getFullYear()+'-'+pad(d.getMonth()+1)}S.pick='';render();return}
   const pk=e.target.closest('[data-pick]');if(pk){S.pick=S.pick===pk.dataset.pick?'':pk.dataset.pick;render();return}
+  const lm=e.target.closest('[data-lapm]');if(lm){localStorage.setItem('jk_lap',lm.dataset.lapm);if(lm.dataset.inl)render();else openReport('hari');return}
   const rk=e.target.closest('[data-rk]');if(rk){openReport(rk.dataset.rk);return}
   const tgh=e.target.closest('[data-tagih]');if(tgh){const o=S.items.find(x=>x.id===tgh.dataset.tagih);if(o)openTagih(o);return}
   const nd=e.target.closest('[data-nada]');if(nd){document.querySelectorAll('#ovb [data-nada]').forEach(b=>b.classList.toggle('on',b===nd));tagGo();return}
