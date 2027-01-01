@@ -2233,6 +2233,11 @@ if(window.claude&&window.claude.use){
   <p id="jkMsg" style="margin:0;color:var(--mut)">Memuat login Google…</p>
   <input id="jkSheet" placeholder="Tempel link Google Sheet" autocomplete="off" hidden>
   <button class="btn pri" id="jkLogin" disabled>Login Google</button>
+  <div id="jkBaruBox" hidden>
+    <p style="margin:4px 0 8px;color:var(--mut)">Belum punya jurnal?</p>
+    <input id="jkNama" placeholder="Nama kamu (buat laporan)" autocomplete="name" style="width:100%;margin-bottom:8px">
+    <button class="btn" id="jkBaru" style="width:100%" disabled>Bikin jurnal baru</button>
+  </div>
   <details id="jkSkrip"><summary>Masuk tanpa login Google (pakai skrip)</summary>
     <input id="jkUrl" placeholder="Tempel link skrip (…/exec)" autocomplete="off" autocapitalize="off">
     <input id="jkKunci" type="password" placeholder="Tempel kunci" autocomplete="off">
@@ -2268,12 +2273,12 @@ try{const t=JSON.parse(store.getItem('jk_token')||'null');if(t&&t.exp>Date.now()
 const sheetId=v=>{const m=String(v||'').trim().match(/(?:\/d\/|^)([\w-]{30,})/);return m?m[1]:''};
 window.JK={sheetId:store.getItem('jk_sheet')||''};
 const msg=t=>{$('jkMsg').textContent=t};
-function gate(t){$('jkGate').hidden=false;$('jkSheet').hidden=!!window.JK.sheetId;if(skrip)$('jkSkrip').open=true;if(t)msg(t)}
+function gate(t){$('jkGate').hidden=false;$('jkSheet').hidden=!!window.JK.sheetId;$('jkBaruBox').hidden=!!window.JK.sheetId;if(skrip)$('jkSkrip').open=true;if(t)msg(t)}
 const fail=(code,message)=>({code,message});
 async function api(path,method,body){
   if(!navigator.onLine)throw fail('offline');
   if(!token||Date.now()>exp){gate('Sesi habis. Tap Login Google.');throw fail('needs_reauth')}
-  const res=await fetch('https://sheets.googleapis.com/v4/spreadsheets/'+path,{method:method||'GET',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
+  const res=await fetch('https://sheets.googleapis.com/v4/spreadsheets'+(path?(path[0]===':'?'':'/'):'')+path,{method:method||'GET',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
   const data=await res.json().catch(()=>({}));
   if(res.ok)return data;
   if(res.status===401){token='';store.removeItem('jk_token');gate('Sesi habis. Tap Login Google.');throw fail('needs_reauth')}
@@ -2296,6 +2301,59 @@ const mcp={
   async listTools(){return{}}
 };
 window.claude={use:async n=>n==='mcp'?mcp:null};
+/* ---------- jurnal baru: bikin Google Sheet di akun yang login ---------- */
+const TAB_BARU=[
+ [0,'📋 KEGIATAN',['Tanggal','Kegiatan','Status','Terkait','Nilai','Nunggu siapa','Mulai nunggu','Utama (lama)','Penting','Langkah','Catatan','Link','Foto','Ulangi','Pribadi','Beres jam','ID','Dibuat','Diubah','Dihapus','Proyek','Kolom','PIC','Urutan','Tenggat','Keterangan','Masuk tahap','Jenis']],
+ [12,'📌 CATATAN',['ID','Judul','Isi','Warna','Pin','Urutan','Habis','Arsip','Diubah','Dihapus']],
+ [17,'📁 PROYEK',['ID','Nama','Status','PIC','Target','Mulai','Catatan','Diubah','Dihapus','Terkait']],
+ [18,'🧱 KOLOM',['ID','Proyek','Nama','Mulai','Selesai','Urutan','Diubah','Dihapus']],
+ [13,'📓 HARIAN',['Tanggal','Catatan hari ini','Evaluasi','Tutup hari']],
+ [14,'👤 KONTAK',['Nama','Peran','Nada','No WA']],
+ [15,'🧾 RIWAYAT',['Waktu','ID','Kegiatan','Perubahan']],
+ [16,'⚙ PENGATURAN',['Kunci','Nilai']]];
+const LAP=770000002;
+const F_ISI=String.raw`=IFERROR(ARRAYFORMULA(LET(d,'📋 KEGIATAN'!$A$2:$AB$10000, t,INDEX(d,0,1), k,IF(ISNUMBER(t),TEXT(t,"yyyy-mm-dd"),t), keg,INDEX(d,0,2), st,INDEX(d,0,3), nunggu,INDEX(d,0,6), penting,INDEX(d,0,9), cat,INDEX(d,0,11), pribadi,INDEX(d,0,15), hapus,INDEX(d,0,20), pic,INDEX(d,0,23), ket,INDEX(d,0,26), m,IF($B$2="",TEXT(TODAY(),"yyyy-mm"),IFERROR(INDEX($H$4:$H$100,MATCH($B$2,$I$4:$I$100,0)),TEXT(TODAY(),"yyyy-mm"))), tgl,IFERROR(VALUE(MID(k,9,2))&" "&CHOOSE(VALUE(MID(k,6,2)),"Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des")&" "&LEFT(k,4),""), det,IF(cat="","-",cat), orang,IF(pic="","-",pic), pri,IF(penting="","Normal","Tinggi"), sts,IF(st="Beres","Selesai",IF((ket="Menunggu")+(nunggu<>""),"Menunggu"&IF(nunggu="","",": "&nunggu),IF(st="","Rencana",st))), CHOOSECOLS(SORT(FILTER(HSTACK(k,tgl,keg,det,orang,pri,sts),keg<>"",hapus="",pribadi<>"✓",LEFT(k,7)=m),1,TRUE),2,3,4,5,6,7))),"Belum ada catatan di bulan ini")`;
+const F_KUNCI=String.raw`=IFERROR(ARRAYFORMULA(LET(t,'📋 KEGIATAN'!$A$2:$A$10000, k,IF(ISNUMBER(t),TEXT(t,"yyyy-mm-dd"),t), SORT(UNIQUE(FILTER(LEFT(k,7),REGEXMATCH(k&"","^\d{4}-\d{2}"))),1,FALSE))),"")`;
+const F_BULAN=String.raw`=ARRAYFORMULA(IF(H4:H100="","",IFERROR(CHOOSE(VALUE(RIGHT(H4:H100,2)),"Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember")&" "&LEFT(H4:H100,4),"")))`;
+const warna=(r,g,b)=>({rgbColor:{red:r,green:g,blue:b}});
+const HIJAU=warna(.04,.43,.39),PUTIH=warna(1,1,1);
+const teks=x=>({userEnteredValue:{stringValue:x}}),rumus=x=>({userEnteredValue:{formulaValue:x}});
+const area=(id,r1,r2,c1,c2)=>({sheetId:id,startRowIndex:r1,endRowIndex:r2,startColumnIndex:c1,endColumnIndex:c2});
+const gaya=(range,f)=>({repeatCell:{range,cell:{userEnteredFormat:f},fields:Object.keys(f).map(k=>'userEnteredFormat.'+k).join(',')}});
+const lebar=(id,a,b,px)=>({updateDimensionProperties:{range:{sheetId:id,dimension:'COLUMNS',startIndex:a,endIndex:b},properties:{pixelSize:px},fields:'pixelSize'}});
+const isiSel=(id,row,col,rows)=>({updateCells:{start:{sheetId:id,rowIndex:row,columnIndex:col},fields:'userEnteredValue',rows:rows.map(v=>({values:v}))}});
+function permintaanRapi(){
+  const q=[];
+  TAB_BARU.forEach(([id,,h])=>{q.push(gaya(area(id,0,1,0,h.length),{backgroundColorStyle:HIJAU,textFormat:{bold:true,foregroundColorStyle:PUTIH}}));q.push(lebar(id,0,h.length,130))});
+  q.push(isiSel(LAP,0,0,[[teks('JURNAL KERJA')],[teks('Bulan:'),{},teks('← pilih bulan (kosong = bulan ini). Cuma buat dilihat, ubah dari aplikasi.')],
+    ['Tanggal','Kegiatan','Detail','PIC','Prioritas','Status','','kunci bulan','nama bulan'].map(teks),
+    [rumus(F_ISI),{},{},{},{},{},{},rumus(F_KUNCI),rumus(F_BULAN)]]));
+  q.push(gaya(area(LAP,0,1,0,1),{textFormat:{bold:true,fontSize:16}}));
+  q.push(gaya(area(LAP,1,2,1,2),{numberFormat:{type:'TEXT'},backgroundColorStyle:warna(1,.95,.8),textFormat:{bold:true}}));
+  q.push({setDataValidation:{range:area(LAP,1,2,1,2),rule:{condition:{type:'ONE_OF_RANGE',values:[{userEnteredValue:"='📄 LAPORAN'!$I$4:$I$100"}]},showCustomUi:true,strict:false}}});
+  q.push(gaya(area(LAP,2,3,0,6),{backgroundColorStyle:HIJAU,textFormat:{bold:true,foregroundColorStyle:PUTIH}}));
+  q.push(gaya(area(LAP,3,1000,0,6),{wrapStrategy:'WRAP',verticalAlignment:'TOP'}));
+  [110,270,300,140,90,190].forEach((px,i)=>q.push(lebar(LAP,i,i+1,px)));
+  q.push({updateDimensionProperties:{range:{sheetId:LAP,dimension:'COLUMNS',startIndex:6,endIndex:9},properties:{hiddenByUser:true},fields:'hiddenByUser'}});
+  [['TEXT_EQ','Selesai',5,warna(.85,.95,.89)],['TEXT_STARTS_WITH','Menunggu',5,warna(.99,.93,.81)],['TEXT_EQ','Proses',5,warna(.86,.91,.98)],['TEXT_EQ','Tinggi',4,warna(.98,.88,.87)]]
+    .forEach(([type,v,c,w],i)=>q.push({addConditionalFormatRule:{index:i,rule:{ranges:[area(LAP,3,1000,c,c+1)],booleanRule:{condition:{type,values:[{userEnteredValue:v}]},format:{backgroundColorStyle:w}}}}}));
+  q.push({addConditionalFormatRule:{index:4,rule:{ranges:[area(LAP,3,1000,0,6)],booleanRule:{condition:{type:'CUSTOM_FORMULA',values:[{userEnteredValue:'=AND($A4<>"",ISODD(COUNTUNIQUE($A$4:$A4)))'}]},format:{backgroundColorStyle:warna(.94,.95,.94)}}}}});
+  return q;
+}
+async function buatJurnal(nama){
+  const tab=(id,title,rows,cols,beku,data)=>({properties:{sheetId:id,title,gridProperties:{rowCount:rows,columnCount:cols,frozenRowCount:beku}},data});
+  const baris=r=>({values:r.map(teks)});
+  const body={properties:{title:'Jurnal Kerja'+(nama?' - '+nama:''),locale:'en_GB',timeZone:'Asia/Jakarta'},
+    sheets:[tab(LAP,'📄 LAPORAN',1000,9,3)].concat(TAB_BARU.map(([id,title,h])=>{
+      const rows=[h];if(id===16)rows.push(['nama',nama],['jabatan',''],['target_harian','5'],['jam_tutup','17:00']);
+      return tab(id,title,1000,h.length,1,[{rowData:rows.map(baris)}])}))};
+  const d=await api('','POST',body);
+  if(!d.spreadsheetId)throw fail('tool_error','Google tidak memberi ID Sheet');
+  window.JK.sheetId=d.spreadsheetId;store.setItem('jk_sheet',d.spreadsheetId);
+  /* pengingat bawaan khusus pemilik lama: dimatikan di jurnal baru */
+  store.setItem('jk3_'+d.spreadsheetId.slice(0,8)+'_rem',JSON.stringify({on:false,teks:'Cek to-do hari ini'}));
+  await api(d.spreadsheetId+':batchUpdate','POST',{requests:permintaanRapi()}).catch(e=>alert('Jurnal sudah jadi, tapi Sheet gagal dirapikan: '+((e&&e.message)||'')));
+}
 function mulai(){
   $('jkGate').hidden=true;
   if(started){if(window.jkRetry)window.jkRetry();return}
@@ -2309,10 +2367,12 @@ window.jkSiap=()=>{
       if(!google.accounts.oauth2.hasGrantedAllScopes(r,SCOPE))return msg('Izin Google Sheets belum dicentang. Tap Login lagi.');
       token=r.access_token;exp=Date.now()+((+r.expires_in||3600)-60)*1000;
       store.setItem('jk_pernah','1');
+      if(bikinBaru){bikinBaru=false;msg('Membuat jurnal baru…');$('jkBaru').disabled=$('jkLogin').disabled=true;
+        return buatJurnal($('jkNama').value.trim().slice(0,60)).then(mulai).catch(x=>{msg('Gagal bikin jurnal: '+((x&&x.message)||'coba lagi'));$('jkBaru').disabled=$('jkLogin').disabled=false})}
       store.setItem('jk_token',JSON.stringify({token,exp}));mulai();
     },
     error_callback:e=>msg('Login belum selesai ('+e.type+'). Tap Login lagi.')});
-  $('jkLogin').disabled=false;
+  $('jkLogin').disabled=$('jkBaru').disabled=false;
   if(!skrip&&!$('jkGate').hidden&&!started)msg(window.JK.sheetId?'Belum login.':'Tempel link Google Sheet jurnal kamu (sekali saja), lalu login.');
 };
 const pakaiSheet=()=>{if(!window.JK.sheetId){const id=sheetId($('jkSheet').value);if(!id){msg('Link Sheet belum benar.');return false}window.JK.sheetId=id;store.setItem('jk_sheet',id)}return true};
@@ -2329,7 +2389,9 @@ $('jkPakai').onclick=async()=>{
   }catch(e){msg(e&&e.code==='needs_reauth'?'Kunci salah.':'Belum tersambung. Cek link skrip dan setelan Deploy (akses: Anyone).')}
   $('jkPakai').disabled=false;
 };
-$('jkLogin').onclick=()=>{
+let bikinBaru=false;
+$('jkBaru').onclick=()=>{skrip=null;store.removeItem('jk_script');bikinBaru=true;tokenClient.requestAccessToken(store.getItem('jk_pernah')?{prompt:'select_account'}:{})};
+$('jkLogin').onclick=()=>{bikinBaru=false;
   skrip=null;store.removeItem('jk_script');
   if(!pakaiSheet())return;
   tokenClient.requestAccessToken(store.getItem('jk_pernah')?{prompt:''}:{});
